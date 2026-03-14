@@ -11,6 +11,9 @@ const generateVisualizationScript = require("./renderers/visualizationRenderer")
 const generateStackScript = require("./renderers/stackRenderer");
 const generateQueueScript = require("./renderers/queueRenderer");
 const generateLinkedListScript = require("./renderers/linkedListRenderer");
+const generateTreeScript = require("./renderers/treeRenderer");
+const generateGraphScript = require("./renderers/graphRenderer");
+const generateDPScript = require("./renderers/dpRenderer");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -318,7 +321,9 @@ Structure-specific rules:
 - For stack problems, use "type": "stack".
 - For queue problems, use "type": "queue".
 - For linked list problems, use "type": "linked_list".
-- For dynamic programming problems, prefer "type": "dynamic_programming".
+- For binary tree / BST / traversal / level-order / depth problems, use "type": "tree_traversal".
+- For graph BFS / DFS / connected components / province / traversal problems, use "type": "graph_traversal".
+- For dynamic programming problems, use "type": "dynamic_programming".
 
 Stack rules:
 - Preserve exact input order in exampleInput.
@@ -353,9 +358,50 @@ Linked list rules:
   - "fast": fast pointer index
   - "middle" or "mid": middle node index
   - "result" or "status" for final answer
-- For reverse linked list problems, include prev/current/next pointers and the final reversed list.
-- For middle/cycle style problems, include slow and fast pointer positions.
-- Index values must match the actual node positions in the current list.
+
+Tree rules:
+- For binary tree problems, exampleInput should be a level-order array whenever possible, such as [3,9,20,null,null,15,7].
+- executionSteps.details should include when possible:
+  - "tree": current tree array if structure changes
+  - "current" or "node" or "currentNode": current node value or index
+  - "visited": list of visited node values or indices
+  - "queue": queue contents for BFS / level order traversal
+  - "depth" or "level" for depth/level-based problems
+  - "found" when searching in a BST/tree
+  - "resultList" for traversal order results
+  - "result" or "status" for final answer
+
+Graph rules:
+- exampleInput should be an object like:
+  {
+    "nodes": [...],
+    "edges": [[u,v], ...],
+    "start": any optional start node
+  }
+- executionSteps.details should include when possible:
+  - "nodes": node list if needed
+  - "edges": edge list if needed
+  - "current" or "node" or "currentNode": current node
+  - "visited": list of visited nodes
+  - "queue": queue contents for BFS
+  - "stack": stack/path contents for DFS
+  - "found": found node/value if searching
+  - "result" or "status" for final answer
+
+Dynamic programming rules:
+- For 1D DP problems, details should include:
+  - "dp": current DP array
+  - "i" or "index": current position
+  - "prev", "from1", "from2", or other dependency indices when possible
+  - "formula" when possible
+  - "result" or "status"
+- For 2D DP problems, details should include:
+  - "dp" or "table": current 2D DP matrix
+  - "row" and "col" or "i" and "j"
+  - dependency cells when possible, such as "fromA" and "fromB"
+  - "formula" when possible
+  - "result" or "status"
+- For Climbing Stairs / Fibonacci / House Robber / Coin Change style problems, the DP state must reflect the real table update order.
 
 Problem:
 ${question}
@@ -1140,6 +1186,875 @@ function repairLinkedListAnimation(
   };
 }
 
+function extractTreeArray(exampleInput) {
+  if (Array.isArray(exampleInput)) {
+    return [...exampleInput].slice(0, 15);
+  }
+
+  if (exampleInput && typeof exampleInput === "object") {
+    for (const key of [
+      "tree",
+      "nodes",
+      "values",
+      "input",
+      "data",
+      "array",
+      "levelOrder",
+    ]) {
+      if (Array.isArray(exampleInput[key])) {
+        return [...exampleInput[key]].slice(0, 15);
+      }
+    }
+  }
+
+  return [];
+}
+
+function synthesizeTreeNarration(executionSteps) {
+  return executionSteps.map((step) => {
+    const details = step.details || {};
+    const action = String(step.action || "").toLowerCase();
+
+    if (action.includes("initialize")) {
+      return "We start with the binary tree and prepare the traversal.";
+    }
+
+    if (action.includes("visit")) {
+      const node = details.current ?? details.node ?? details.currentNode ?? "";
+      return `We visit node ${node}.`;
+    }
+
+    if (action.includes("enqueue")) {
+      return "We add child nodes into the queue for later processing.";
+    }
+
+    if (action.includes("dequeue")) {
+      return "We remove the next node from the queue to process it.";
+    }
+
+    if (action.includes("search")) {
+      const node = details.current ?? details.node ?? details.currentNode ?? "";
+      return `We compare the target with node ${node}.`;
+    }
+
+    if (details.found !== undefined && details.found !== null) {
+      return `We found the target value ${details.found}.`;
+    }
+
+    if ((details.status || "") === "complete") {
+      return "The tree processing is complete.";
+    }
+
+    if (Array.isArray(details.resultList)) {
+      return `The traversal result so far is ${details.resultList.join(", ")}.`;
+    }
+
+    if (
+      details.result !== null &&
+      details.result !== undefined &&
+      !Array.isArray(details.result)
+    ) {
+      return `The current result is ${details.result}.`;
+    }
+
+    return step.action || "We process the current tree step.";
+  });
+}
+
+function buildSimpleTreeTraversalPlan(exampleInput) {
+  const tree = extractTreeArray(exampleInput);
+  const executionSteps = [];
+  let stepNo = 1;
+  const visited = [];
+  const resultList = [];
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Initialize tree traversal",
+    details: {
+      tree,
+      visited: [],
+      resultList: [],
+      queue: [],
+      result: null,
+    },
+  });
+
+  for (let i = 0; i < tree.length; i++) {
+    const value = tree[i];
+    if (value === null || value === undefined) continue;
+
+    visited.push(value);
+    resultList.push(value);
+
+    executionSteps.push({
+      step: stepNo++,
+      action: `Visit node ${value}`,
+      details: {
+        tree,
+        current: value,
+        visited: [...visited],
+        resultList: [...resultList],
+        queue: [],
+        result: null,
+      },
+    });
+  }
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Tree traversal complete",
+    details: {
+      tree,
+      visited: [...visited],
+      resultList: [...resultList],
+      status: "complete",
+      result: [...resultList],
+    },
+  });
+
+  return {
+    type: "tree_traversal",
+    exampleInput,
+    executionSteps,
+    narrationSteps: synthesizeTreeNarration(executionSteps),
+  };
+}
+
+function buildLevelOrderTreePlan(exampleInput) {
+  const tree = extractTreeArray(exampleInput);
+  const executionSteps = [];
+  let stepNo = 1;
+
+  const queue = [];
+  const resultList = [];
+  const visited = [];
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Initialize level order traversal",
+    details: {
+      tree,
+      queue:
+        tree.length && tree[0] !== null && tree[0] !== undefined
+          ? [tree[0]]
+          : [],
+      visited: [],
+      resultList: [],
+      level: 0,
+      result: null,
+    },
+  });
+
+  if (tree.length && tree[0] !== null && tree[0] !== undefined) {
+    queue.push(0);
+  }
+
+  while (queue.length > 0) {
+    const idx = queue.shift();
+    const value = tree[idx];
+    if (value === null || value === undefined) continue;
+
+    visited.push(value);
+    resultList.push(value);
+
+    const left = 2 * idx + 1;
+    const right = 2 * idx + 2;
+
+    if (left < tree.length && tree[left] !== null && tree[left] !== undefined) {
+      queue.push(left);
+    }
+    if (
+      right < tree.length &&
+      tree[right] !== null &&
+      tree[right] !== undefined
+    ) {
+      queue.push(right);
+    }
+
+    executionSteps.push({
+      step: stepNo++,
+      action: `Visit node ${value} in level order`,
+      details: {
+        tree,
+        current: value,
+        visited: [...visited],
+        resultList: [...resultList],
+        queue: queue.map((i) => tree[i]),
+        result: null,
+      },
+    });
+  }
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Level order traversal complete",
+    details: {
+      tree,
+      visited: [...visited],
+      resultList: [...resultList],
+      queue: [],
+      status: "complete",
+      result: [...resultList],
+    },
+  });
+
+  return {
+    type: "tree_traversal",
+    exampleInput,
+    executionSteps,
+    narrationSteps: synthesizeTreeNarration(executionSteps),
+  };
+}
+
+function isLevelOrderProblem(animation, approach = {}) {
+  const text = [
+    approach?.title || "",
+    approach?.description || "",
+    ...(Array.isArray(animation?.executionSteps)
+      ? animation.executionSteps.map((s) => s?.action || "")
+      : []),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return (
+    text.includes("level order") ||
+    text.includes("breadth first") ||
+    text.includes("bfs")
+  );
+}
+
+function repairTreeAnimation(animation, narrationSteps = [], approach = {}) {
+  if (!animation || animation.type !== "tree_traversal") {
+    return { animation, narrationSteps };
+  }
+
+  const tree = extractTreeArray(animation.exampleInput);
+
+  if (
+    !Array.isArray(animation.executionSteps) ||
+    animation.executionSteps.length === 0
+  ) {
+    const rebuilt = isLevelOrderProblem(animation, approach)
+      ? buildLevelOrderTreePlan(animation.exampleInput)
+      : buildSimpleTreeTraversalPlan(animation.exampleInput);
+
+    return {
+      animation: rebuilt,
+      narrationSteps: rebuilt.narrationSteps,
+    };
+  }
+
+  const repairedSteps = animation.executionSteps.map((rawStep, idx) => {
+    const step = typeof rawStep?.step === "number" ? rawStep.step : idx + 1;
+    const action = rawStep?.action || `Process tree step ${idx + 1}`;
+    const details =
+      rawStep?.details && typeof rawStep.details === "object"
+        ? { ...rawStep.details }
+        : {};
+
+    const normalizedTree = Array.isArray(details.tree)
+      ? [...details.tree].slice(0, 15)
+      : tree;
+
+    const normalizedDetails = {
+      ...details,
+      tree: normalizedTree,
+      visited: Array.isArray(details.visited) ? [...details.visited] : [],
+      queue: Array.isArray(details.queue) ? [...details.queue] : [],
+      resultList: Array.isArray(details.resultList)
+        ? [...details.resultList]
+        : Array.isArray(details.result)
+          ? [...details.result]
+          : [],
+      result: "result" in details ? details.result : null,
+    };
+
+    return {
+      step,
+      action,
+      details: normalizedDetails,
+    };
+  });
+
+  const finalNarration =
+    Array.isArray(narrationSteps) &&
+    narrationSteps.length >= repairedSteps.length
+      ? narrationSteps
+      : synthesizeTreeNarration(repairedSteps);
+
+  return {
+    animation: {
+      ...animation,
+      executionSteps: repairedSteps,
+    },
+    narrationSteps: finalNarration,
+  };
+}
+
+function extractGraphData(exampleInput) {
+  if (
+    !exampleInput ||
+    typeof exampleInput !== "object" ||
+    Array.isArray(exampleInput)
+  ) {
+    return { nodes: [], edges: [], start: null };
+  }
+
+  const nodes = Array.isArray(exampleInput.nodes)
+    ? [...exampleInput.nodes].slice(0, 10)
+    : [];
+  const edges = Array.isArray(exampleInput.edges)
+    ? [...exampleInput.edges].slice(0, 20)
+    : [];
+  const start = "start" in exampleInput ? exampleInput.start : null;
+
+  return { nodes, edges, start };
+}
+
+function synthesizeGraphNarration(executionSteps) {
+  return executionSteps.map((step) => {
+    const details = step.details || {};
+    const action = String(step.action || "").toLowerCase();
+
+    if (action.includes("initialize")) {
+      return "We start by preparing the graph traversal.";
+    }
+
+    if (action.includes("visit")) {
+      const node = details.current ?? details.node ?? details.currentNode ?? "";
+      return `We visit node ${node}.`;
+    }
+
+    if (action.includes("enqueue")) {
+      return "We add neighboring nodes into the queue.";
+    }
+
+    if (action.includes("dequeue")) {
+      return "We remove the next node from the queue to process it.";
+    }
+
+    if (action.includes("push")) {
+      return "We add the node into the stack for depth-first processing.";
+    }
+
+    if (details.found !== undefined && details.found !== null) {
+      return `We found the target node ${details.found}.`;
+    }
+
+    if ((details.status || "") === "complete") {
+      return "The graph processing is complete.";
+    }
+
+    if (Array.isArray(details.visited)) {
+      return `The visited nodes so far are ${details.visited.join(", ")}.`;
+    }
+
+    return step.action || "We process the current graph step.";
+  });
+}
+
+function buildSimpleGraphTraversalPlan(exampleInput) {
+  const { nodes, edges, start } = extractGraphData(exampleInput);
+  const executionSteps = [];
+  let stepNo = 1;
+
+  const visited = [];
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Initialize graph traversal",
+    details: {
+      nodes,
+      edges,
+      start,
+      visited: [],
+      queue: [],
+      result: null,
+    },
+  });
+
+  for (const node of nodes) {
+    visited.push(node);
+    executionSteps.push({
+      step: stepNo++,
+      action: `Visit node ${node}`,
+      details: {
+        nodes,
+        edges,
+        current: node,
+        visited: [...visited],
+        queue: [],
+        result: null,
+      },
+    });
+  }
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Graph traversal complete",
+    details: {
+      nodes,
+      edges,
+      visited: [...visited],
+      status: "complete",
+      result: [...visited],
+    },
+  });
+
+  return {
+    type: "graph_traversal",
+    exampleInput,
+    executionSteps,
+    narrationSteps: synthesizeGraphNarration(executionSteps),
+  };
+}
+
+function buildBFSGraphPlan(exampleInput) {
+  const { nodes, edges, start } = extractGraphData(exampleInput);
+  const executionSteps = [];
+  let stepNo = 1;
+
+  const adjacency = new Map();
+  for (const node of nodes) adjacency.set(node, []);
+
+  for (const edge of edges) {
+    if (!Array.isArray(edge) || edge.length < 2) continue;
+    const [u, v] = edge;
+    if (adjacency.has(u) && adjacency.has(v)) {
+      adjacency.get(u).push(v);
+      adjacency.get(v).push(u);
+    }
+  }
+
+  const bfsStart = start !== null && start !== undefined ? start : nodes[0];
+  const queue = [];
+  const visitedSet = new Set();
+  const visitedOrder = [];
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Initialize BFS traversal",
+    details: {
+      nodes,
+      edges,
+      start: bfsStart,
+      visited: [],
+      queue: bfsStart !== undefined ? [bfsStart] : [],
+      result: null,
+    },
+  });
+
+  if (bfsStart !== undefined) {
+    queue.push(bfsStart);
+    visitedSet.add(bfsStart);
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    visitedOrder.push(current);
+
+    for (const neighbor of adjacency.get(current) || []) {
+      if (!visitedSet.has(neighbor)) {
+        visitedSet.add(neighbor);
+        queue.push(neighbor);
+      }
+    }
+
+    executionSteps.push({
+      step: stepNo++,
+      action: `Visit node ${current} in BFS`,
+      details: {
+        nodes,
+        edges,
+        current,
+        visited: [...visitedOrder],
+        queue: [...queue],
+        result: null,
+      },
+    });
+  }
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "BFS traversal complete",
+    details: {
+      nodes,
+      edges,
+      visited: [...visitedOrder],
+      queue: [],
+      status: "complete",
+      result: [...visitedOrder],
+    },
+  });
+
+  return {
+    type: "graph_traversal",
+    exampleInput,
+    executionSteps,
+    narrationSteps: synthesizeGraphNarration(executionSteps),
+  };
+}
+
+function isBFSGraphProblem(animation, approach = {}) {
+  const text = [
+    approach?.title || "",
+    approach?.description || "",
+    ...(Array.isArray(animation?.executionSteps)
+      ? animation.executionSteps.map((s) => s?.action || "")
+      : []),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return (
+    text.includes("bfs") ||
+    text.includes("breadth first") ||
+    text.includes("queue")
+  );
+}
+
+function repairGraphAnimation(animation, narrationSteps = [], approach = {}) {
+  if (!animation || animation.type !== "graph_traversal") {
+    return { animation, narrationSteps };
+  }
+
+  const { nodes, edges, start } = extractGraphData(animation.exampleInput);
+
+  if (
+    !Array.isArray(animation.executionSteps) ||
+    animation.executionSteps.length === 0
+  ) {
+    const rebuilt = isBFSGraphProblem(animation, approach)
+      ? buildBFSGraphPlan(animation.exampleInput)
+      : buildSimpleGraphTraversalPlan(animation.exampleInput);
+
+    return {
+      animation: rebuilt,
+      narrationSteps: rebuilt.narrationSteps,
+    };
+  }
+
+  const repairedSteps = animation.executionSteps.map((rawStep, idx) => {
+    const step = typeof rawStep?.step === "number" ? rawStep.step : idx + 1;
+    const action = rawStep?.action || `Process graph step ${idx + 1}`;
+    const details =
+      rawStep?.details && typeof rawStep.details === "object"
+        ? { ...rawStep.details }
+        : {};
+
+    const normalizedDetails = {
+      ...details,
+      nodes: Array.isArray(details.nodes)
+        ? [...details.nodes].slice(0, 10)
+        : nodes,
+      edges: Array.isArray(details.edges)
+        ? [...details.edges].slice(0, 20)
+        : edges,
+      visited: Array.isArray(details.visited) ? [...details.visited] : [],
+      queue: Array.isArray(details.queue) ? [...details.queue] : [],
+      stack: Array.isArray(details.stack) ? [...details.stack] : [],
+      start: "start" in details ? details.start : start,
+      result: "result" in details ? details.result : null,
+    };
+
+    return {
+      step,
+      action,
+      details: normalizedDetails,
+    };
+  });
+
+  const finalNarration =
+    Array.isArray(narrationSteps) &&
+    narrationSteps.length >= repairedSteps.length
+      ? narrationSteps
+      : synthesizeGraphNarration(repairedSteps);
+
+  return {
+    animation: {
+      ...animation,
+      executionSteps: repairedSteps,
+    },
+    narrationSteps: finalNarration,
+  };
+}
+
+function extractDPSeed(exampleInput) {
+  if (typeof exampleInput === "number") {
+    return { kind: "number", value: exampleInput };
+  }
+
+  if (Array.isArray(exampleInput)) {
+    return { kind: "array", value: [...exampleInput] };
+  }
+
+  if (exampleInput && typeof exampleInput === "object") {
+    if (typeof exampleInput.n === "number")
+      return { kind: "number", value: exampleInput.n };
+    if (typeof exampleInput.amount === "number")
+      return { kind: "number", value: exampleInput.amount };
+    if (Array.isArray(exampleInput.nums))
+      return { kind: "array", value: [...exampleInput.nums] };
+    if (Array.isArray(exampleInput.arr))
+      return { kind: "array", value: [...exampleInput.arr] };
+    if (Array.isArray(exampleInput.values))
+      return { kind: "array", value: [...exampleInput.values] };
+    if (Array.isArray(exampleInput.dp))
+      return { kind: "dp", value: [...exampleInput.dp] };
+    if (Array.isArray(exampleInput.table))
+      return { kind: "table", value: [...exampleInput.table] };
+  }
+
+  return { kind: "unknown", value: null };
+}
+
+function synthesizeDPNarration(executionSteps) {
+  return executionSteps.map((step) => {
+    const details = step.details || {};
+    const action = String(step.action || "").toLowerCase();
+
+    if (action.includes("initialize")) {
+      return "We initialize the dynamic programming table.";
+    }
+
+    if (
+      action.includes("fill") ||
+      action.includes("calculate") ||
+      action.includes("update")
+    ) {
+      const idx =
+        details.i ?? details.index ?? details.idx ?? details.row ?? "";
+      return `We compute the next DP state at position ${idx}.`;
+    }
+
+    if (details.formula) {
+      return `We use the relation ${details.formula} to update the DP state.`;
+    }
+
+    if ((details.status || "") === "complete") {
+      return "The dynamic programming computation is complete.";
+    }
+
+    if (details.result !== null && details.result !== undefined) {
+      return `The current result is ${details.result}.`;
+    }
+
+    return step.action || "We process the current DP step.";
+  });
+}
+
+function buildClimbingStairsPlan(exampleInput) {
+  let n = 0;
+  if (typeof exampleInput === "number") n = exampleInput;
+  else if (
+    exampleInput &&
+    typeof exampleInput === "object" &&
+    typeof exampleInput.n === "number"
+  )
+    n = exampleInput.n;
+
+  n = Math.max(0, Number(n) || 0);
+
+  const dp = new Array(n + 1).fill(0);
+  const executionSteps = [];
+  let stepNo = 1;
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Initialize DP array",
+    details: {
+      dp: [...dp],
+      result: null,
+    },
+  });
+
+  if (n >= 0) dp[0] = 1;
+  executionSteps.push({
+    step: stepNo++,
+    action: "Set base case dp[0] = 1",
+    details: {
+      dp: [...dp],
+      index: 0,
+      formula: "dp[0] = 1",
+      result: null,
+    },
+  });
+
+  if (n >= 1) {
+    dp[1] = 1;
+    executionSteps.push({
+      step: stepNo++,
+      action: "Set base case dp[1] = 1",
+      details: {
+        dp: [...dp],
+        index: 1,
+        formula: "dp[1] = 1",
+        result: null,
+      },
+    });
+  }
+
+  for (let i = 2; i <= n; i++) {
+    dp[i] = dp[i - 1] + dp[i - 2];
+    executionSteps.push({
+      step: stepNo++,
+      action: `Calculate dp[${i}]`,
+      details: {
+        dp: [...dp],
+        i,
+        prev: i - 1,
+        from1: i - 1,
+        from2: i - 2,
+        formula: `dp[${i}] = dp[${i - 1}] + dp[${i - 2}]`,
+        result: null,
+      },
+    });
+  }
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "DP computation complete",
+    details: {
+      dp: [...dp],
+      status: "complete",
+      result: dp[n] ?? 0,
+    },
+  });
+
+  return {
+    type: "dynamic_programming",
+    exampleInput,
+    executionSteps,
+    narrationSteps: synthesizeDPNarration(executionSteps),
+  };
+}
+
+function buildSimple1DDPPlan(exampleInput) {
+  const seed = extractDPSeed(exampleInput);
+  const executionSteps = [];
+  let stepNo = 1;
+
+  let values = [];
+  if (seed.kind === "array") {
+    values = [...seed.value];
+  } else if (seed.kind === "dp") {
+    values = [...seed.value];
+  } else if (seed.kind === "number") {
+    values = new Array(seed.value + 1).fill(0);
+  }
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "Initialize DP array",
+    details: {
+      dp: [...values],
+      result: null,
+    },
+  });
+
+  for (let i = 0; i < values.length; i++) {
+    executionSteps.push({
+      step: stepNo++,
+      action: `Process DP index ${i}`,
+      details: {
+        dp: [...values],
+        i,
+        index: i,
+        result: null,
+      },
+    });
+  }
+
+  executionSteps.push({
+    step: stepNo++,
+    action: "DP computation complete",
+    details: {
+      dp: [...values],
+      status: "complete",
+      result: values.length ? values[values.length - 1] : 0,
+    },
+  });
+
+  return {
+    type: "dynamic_programming",
+    exampleInput,
+    executionSteps,
+    narrationSteps: synthesizeDPNarration(executionSteps),
+  };
+}
+
+function isClimbingStairsProblem(animation, approach = {}) {
+  const text = [
+    approach?.title || "",
+    approach?.description || "",
+    ...(Array.isArray(animation?.executionSteps)
+      ? animation.executionSteps.map((s) => s?.action || "")
+      : []),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return text.includes("climbing stairs") || text.includes("climb stairs");
+}
+
+function repairDPAnimation(animation, narrationSteps = [], approach = {}) {
+  if (!animation || animation.type !== "dynamic_programming") {
+    return { animation, narrationSteps };
+  }
+
+  if (
+    !Array.isArray(animation.executionSteps) ||
+    animation.executionSteps.length === 0
+  ) {
+    const rebuilt = isClimbingStairsProblem(animation, approach)
+      ? buildClimbingStairsPlan(animation.exampleInput)
+      : buildSimple1DDPPlan(animation.exampleInput);
+
+    return {
+      animation: rebuilt,
+      narrationSteps: rebuilt.narrationSteps,
+    };
+  }
+
+  const repairedSteps = animation.executionSteps.map((rawStep, idx) => {
+    const step = typeof rawStep?.step === "number" ? rawStep.step : idx + 1;
+    const action = rawStep?.action || `Process DP step ${idx + 1}`;
+    const details =
+      rawStep?.details && typeof rawStep.details === "object"
+        ? { ...rawStep.details }
+        : {};
+
+    const normalizedDetails = {
+      ...details,
+      dp: Array.isArray(details.dp) ? [...details.dp] : details.dp,
+      table: Array.isArray(details.table) ? [...details.table] : details.table,
+      result: "result" in details ? details.result : null,
+    };
+
+    return {
+      step,
+      action,
+      details: normalizedDetails,
+    };
+  });
+
+  const finalNarration =
+    Array.isArray(narrationSteps) &&
+    narrationSteps.length >= repairedSteps.length
+      ? narrationSteps
+      : synthesizeDPNarration(repairedSteps);
+
+  return {
+    animation: {
+      ...animation,
+      executionSteps: repairedSteps,
+    },
+    narrationSteps: finalNarration,
+  };
+}
+
 function normalizeAnimationPlan(animation) {
   if (!animation || !Array.isArray(animation.executionSteps)) {
     return animation;
@@ -1198,7 +2113,6 @@ function normalizeAnimationPlan(animation) {
 
   return normalized;
 }
-
 function generateScriptByType(animation, narrationSteps = []) {
   if (!animation) {
     return getFallbackManimScript();
@@ -1213,6 +2127,15 @@ function generateScriptByType(animation, narrationSteps = []) {
 
     case "linked_list":
       return generateLinkedListScript(animation, narrationSteps);
+
+    case "tree_traversal":
+      return generateTreeScript(animation, narrationSteps);
+
+    case "graph_traversal":
+      return generateGraphScript(animation, narrationSteps);
+
+    case "dynamic_programming":
+      return generateDPScript(animation, narrationSteps);
 
     default:
       return generateVisualizationScript(animation, narrationSteps);
@@ -1278,6 +2201,18 @@ app.post("/api/getAnimation", async (req, res) => {
     );
     animationData = repairedLinkedList.animation;
     steps = repairedLinkedList.narrationSteps;
+
+    const repairedTree = repairTreeAnimation(animationData, steps, approach);
+    animationData = repairedTree.animation;
+    steps = repairedTree.narrationSteps;
+
+    const repairedGraph = repairGraphAnimation(animationData, steps, approach);
+    animationData = repairedGraph.animation;
+    steps = repairedGraph.narrationSteps;
+
+    const repairedDP = repairDPAnimation(animationData, steps, approach);
+    animationData = repairedDP.animation;
+    steps = repairedDP.narrationSteps;
 
     let scriptId = uuidv4();
     let scriptContent = generateScriptByType(animationData, steps || []);
